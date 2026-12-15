@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { GAME_CONFIG } from '@lottery/shared';
 import { useGameStore } from '../store/gameStore';
 
 export function TimerBar() {
@@ -16,7 +17,7 @@ export function TimerBar() {
 
   if (phase === 'BUZZED' && buzzTimerEnd) {
     const remaining = Math.max(0, buzzTimerEnd - now);
-    const total = 15_000;
+    const total = GAME_CONFIG.BUZZ_TIMEOUT_MS;
     const pct = (remaining / total) * 100;
 
     return (
@@ -32,7 +33,7 @@ export function TimerBar() {
 
   if ((phase === 'ROLLING' || phase === 'BUZZED') && roundTimerEnd) {
     const remaining = Math.max(0, roundTimerEnd - now);
-    const total = 180_000;
+    const total = GAME_CONFIG.ROUND_TIMEOUT_MS;
     const pct = (remaining / total) * 100;
 
     return (
@@ -65,7 +66,7 @@ function TimerDisplay({
   const secs = Math.ceil(remaining / 1000);
 
   return (
-    <div className="bg-lottery-card rounded-xl p-3 border border-lottery-panel">
+    <div className="bg-lottery-card rounded-lg p-2 lg:p-3 border border-lottery-panel flex flex-col justify-center">
       <div className="flex justify-between items-center mb-2">
         <span className="text-xs text-gray-400 font-medium">{label}</span>
         <span className={`text-lg font-bold ${urgent ? 'text-red-400 animate-pulse' : 'text-white'}`}>
@@ -75,7 +76,7 @@ function TimerDisplay({
       <div className="h-2 bg-gray-700 rounded-full overflow-hidden">
         <div
           className={`h-full ${color} transition-all duration-100 rounded-full`}
-          style={{ width: `${pct}%` }}
+          style={{ width: `${Math.min(100, pct)}%` }}
         />
       </div>
     </div>

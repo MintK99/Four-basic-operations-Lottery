@@ -96,7 +96,7 @@ function applyBinaryOps(
       const left = toks[i - 1] as number;
       const right = toks[i + 1] as number;
       const result = applyOp(left, op, right);
-      if (result === null) return null;
+      if (result === null || !Number.isSafeInteger(result)) return null;
       // [left, op, right] → [result]
       toks.splice(i - 1, 3, result);
       // i stays at same position (now points to next op)
@@ -124,7 +124,8 @@ function applyStarOp(tokens: (number | Operator)[]): (number | Operator)[] | nul
       if (!Number.isInteger(left) || !Number.isInteger(right) || left < 0 || right < 0) {
         return null;
       }
-      const concatenated = parseInt(`${left}${right}`, 10);
+      const concatenated = Number(`${left}${right}`);
+      if (!Number.isSafeInteger(concatenated)) return null;
       toks.splice(i - 1, 3, concatenated);
     } else {
       i += 2;

@@ -5,7 +5,9 @@ import {
   ClientToServerEvents,
   ServerToClientEvents,
   FormulaSubmission,
+  SubmitResponse,
   GameDifficulty,
+  GAME_CONFIG,
 } from '@lottery/shared';
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -14,46 +16,75 @@ type AppServer = Server<ClientToServerEvents, ServerToClientEvents>;
 interface SessionInfo {
   playerId: string;
   roomId: string;
+  resumeToken: string;
+}
+
+interface DisconnectedSession {
+  session: SessionInfo;
+  timer: ReturnType<typeof setTimeout>;
+  expiresAt: number;
 }
 
 export class GameManager {
   private rooms: Map<string, GameRoom> = new Map();
   private sessions: Map<string, SessionInfo> = new Map();
+  private disconnectedSessions = new Map<string, DisconnectedSession>();
   private io: AppServer;
 
   constructor(io: AppServer) {
     this.io = io;
   }
 
-  createRoom(socket: AppSocket, playerName: string, difficulty: GameDifficulty = 'easy'): { roomId: string; playerId: string } {
+  createRoom(socket: AppSocket, playerName: string, difficulty: GameDifficulty = 'easy'): SessionInfo {
+    if (this.sessions.has(socket.id)) throw new Error('이미 진행 중인 대결이 있습니다.');
+    if (!['easy', 'normal', 'hard'].includes(difficulty)) throw new Error('난이도를 확인해 주세요.');
     const playerId = uuidv4();
     const room = new GameRoom(playerId, difficulty);
     this.rooms.set(room.id, room);
     this.setupRoomEvents(room);
 
     socket.join(room.id);
-    this.sessions.set(socket.id, { playerId, roomId: room.id });
+    const session = { playerId, roomId: room.id, resumeToken: uuidv4() };
+    this.sessions.set(socket.id, session);
     room.addPlayer(socket.id, playerId, playerName);
     room.addAiPlayer();
     room.startGame();
 
-    return { roomId: room.id, playerId };
+    return session;
   }
 
   joinRoom(
     socket: AppSocket,
     roomId: string,
     playerName: string
-  ): { ok: boolean; playerId?: string; message?: string } {
+  ): { ok: boolean; playerId?: string; resumeToken?: string; message?: string } {
+    if (this.sessions.has(socket.id)) return { ok: false, message: '이미 진행 중인 대결이 있습니다.' };
     const room = this.rooms.get(roomId);
     if (!room) return { ok: false, message: '룸을 찾을 수 없습니다.' };
 
     const playerId = uuidv4();
     socket.join(roomId);
-    this.sessions.set(socket.id, { playerId, roomId });
+    const resumeToken = uuidv4();
+    this.sessions.set(socket.id, { playerId, roomId, resumeToken });
     room.addPlayer(socket.id, playerId, playerName);
 
-    return { ok: true, playerId };
+    return { ok: true, playerId, resumeToken };
+  }
+
+  resumeRoom(socket: AppSocket, token: string): { ok: boolean; message?: string } {
+    if (this.sessions.get(socket.id)?.resumeToken === token && typeof token === 'string') return { ok: true };
+    const disconnected = this.disconnectedSessions.get(token);
+    const room = disconnected && this.rooms.get(disconnected.session.roomId);
+    if (this.sessions.has(socket.id) || !disconnected || !room || Date.now() >= disconnected.expiresAt) {
+      return { ok: false, message: '대결 복구 시간이 지났습니다. 새 대결을 시작해 주세요.' };
+    }
+
+    clearTimeout(disconnected.timer);
+    this.disconnectedSessions.delete(token);
+    socket.join(room.id);
+    this.sessions.set(socket.id, disconnected.session);
+    room.reconnectPlayer(disconnected.session.playerId, socket.id);
+    return { ok: true };
   }
 
   startGame(socketId: string): { ok: boolean; message?: string } {
@@ -74,10 +105,10 @@ export class GameManager {
     this.rooms.get(session.roomId)?.handleBuzz(session.playerId);
   }
 
-  handleSubmit(socketId: string, submission: FormulaSubmission): void {
+  handleSubmit(socketId: string, submission: FormulaSubmission): SubmitResponse {
     const session = this.sessions.get(socketId);
-    if (!session) return;
-    this.rooms.get(session.roomId)?.handleSubmit(session.playerId, submission);
+    const response = session && this.rooms.get(session.roomId)?.handleSubmit(session.playerId, submission);
+    return response ?? { ok: false, message: '진행 중인 대결을 찾을 수 없습니다.' };
   }
 
   handleUseItem(socketId: string, cardId: string): boolean {
@@ -106,24 +137,41 @@ export class GameManager {
     return { ok: true };
   }
 
+  leaveRoom(socket: AppSocket): void {
+    const session = this.sessions.get(socket.id);
+    if (!session) return;
+    this.sessions.delete(socket.id);
+    socket.leave(session.roomId);
+    const room = this.rooms.get(session.roomId);
+    if (!room) return;
+    room.removePlayer(session.playerId);
+    if (room.isEmpty()) {
+      room.destroy();
+      this.rooms.delete(room.id);
+    }
+  }
+
   handleDisconnect(socketId: string): void {
     const session = this.sessions.get(socketId);
     if (!session) return;
 
-    const room = this.rooms.get(session.roomId);
-    if (room) {
-      room.removePlayer(session.playerId);
-      if (room.isEmpty()) {
-        setTimeout(() => {
-          if (room.isEmpty()) {
-            room.destroy();
-            this.rooms.delete(room.id);
-          }
-        }, 30_000);
-      }
-    }
-
     this.sessions.delete(socketId);
+    const room = this.rooms.get(session.roomId);
+    if (!room) return;
+    room.removePlayer(session.playerId);
+
+    const expiresAt = Date.now() + GAME_CONFIG.RECONNECT_GRACE_MS;
+    const timer = setTimeout(() => {
+      this.disconnectedSessions.delete(session.resumeToken);
+      const canResume = [...this.disconnectedSessions.values()].some(
+        (entry) => entry.session.roomId === room.id && entry.expiresAt > Date.now()
+      );
+      if (room.isEmpty() && !canResume) {
+        room.destroy();
+        this.rooms.delete(room.id);
+      }
+    }, GAME_CONFIG.RECONNECT_GRACE_MS);
+    this.disconnectedSessions.set(session.resumeToken, { session, timer, expiresAt });
   }
 
   private setupRoomEvents(room: GameRoom): void {

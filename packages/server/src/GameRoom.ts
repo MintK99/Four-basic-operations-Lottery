@@ -9,6 +9,7 @@ import {
   PlayerSnapshot,
   FormulaSubmission,
   SubmitResultPayload,
+  SubmitResponse,
   GAME_CONFIG,
 } from '@lottery/shared';
 import { evaluate } from '@lottery/shared';
@@ -41,10 +42,14 @@ interface OperatorCandidateScore {
   playerCount: number;
 }
 
+type CardOrder = [Card, Card, Card, Card];
+type CardValues = [number, number, number, number];
+
 interface AiProfile {
   minBuzzDelayMs: number;
   maxBuzzDelayMs: number;
   attemptChance: number;
+  mistakeChance: number;
   minSubmitDelayMs: number;
   maxSubmitDelayMs: number;
 }
@@ -53,21 +58,24 @@ const AI_PROFILES: Record<GameDifficulty, AiProfile> = {
   easy: {
     minBuzzDelayMs: 18_000,
     maxBuzzDelayMs: 28_000,
-    attemptChance: 0.45,
+    attemptChance: 0.50,
+    mistakeChance: 0.20,
     minSubmitDelayMs: 1_500,
     maxSubmitDelayMs: 2_800,
   },
   normal: {
-    minBuzzDelayMs: 10_000,
-    maxBuzzDelayMs: 18_000,
-    attemptChance: 0.72,
+    minBuzzDelayMs: 12_000,
+    maxBuzzDelayMs: 20_000,
+    attemptChance: 0.75,
+    mistakeChance: 0.10,
     minSubmitDelayMs: 1_000,
     maxSubmitDelayMs: 2_000,
   },
   hard: {
-    minBuzzDelayMs: 5_000,
-    maxBuzzDelayMs: 11_000,
+    minBuzzDelayMs: 7_000,
+    maxBuzzDelayMs: 13_000,
     attemptChance: 0.95,
+    mistakeChance: 0.03,
     minSubmitDelayMs: 600,
     maxSubmitDelayMs: 1_400,
   },
@@ -85,7 +93,6 @@ export class GameRoom {
   readonly difficulty: GameDifficulty;
   private phase: GamePhase = 'LOBBY';
   private winningNumbers: number[] = [];
-  private remainingNumbers: number[] = [];
   private currentOperators: Operator[] | null = null;
   private players: Map<string, Player> = new Map();
   private buzzedPlayerId: string | null = null;
@@ -97,6 +104,7 @@ export class GameRoom {
   private roundTimer: ReturnType<typeof setTimeout> | null = null;
   private aiBuzzTimer: ReturnType<typeof setTimeout> | null = null;
   private aiSubmitTimer: ReturnType<typeof setTimeout> | null = null;
+  private aiWillAttempt = false;
   private listeners: EventListener[] = [];
 
   constructor(hostId: string, difficulty: GameDifficulty = 'easy') {
@@ -163,6 +171,7 @@ export class GameRoom {
     if (player && !player.isBot) {
       player.socketId = socketId;
       player.isConnected = true;
+      if (!this.aiBuzzTimer) this.scheduleAiAttempt();
       this.emit({ type: 'state_changed' });
     }
   }
@@ -184,7 +193,6 @@ export class GameRoom {
 
     this.clearTimers();
     this.winningNumbers = this.generateWinningNumbers();
-    this.remainingNumbers = [...this.winningNumbers];
     this.currentOperators = null;
     this.buzzedPlayerId = null;
     this.buzzTimerEnd = null;
@@ -207,6 +215,7 @@ export class GameRoom {
     if (this.phase !== 'ROLLING') return;
 
     this.currentOperators = this.drawOperators();
+    this.aiWillAttempt = Math.random() < AI_PROFILES[this.difficulty].attemptChance;
     this.buzzedPlayerId = null;
     this.buzzTimerEnd = null;
 
@@ -230,7 +239,8 @@ export class GameRoom {
     if (this.phase !== 'ROLLING' || this.buzzedPlayerId !== null) return;
 
     const player = this.players.get(playerId);
-    if (!player || !player.canBuzz) return;
+    if (!player?.isConnected || !player.canBuzz || !this.currentOperators) return;
+    if (this.roundTimerEnd === null || Date.now() >= this.roundTimerEnd) return;
 
     this.phase = 'BUZZED';
     this.buzzedPlayerId = playerId;
@@ -239,43 +249,35 @@ export class GameRoom {
     this.buzzTimerEnd = buzzTimerEnd;
 
     this.clearTimers();
-    this.buzzTimer = setTimeout(() => this.onBuzzTimeout(), GAME_CONFIG.BUZZ_TIMEOUT_MS);
+    this.buzzTimer = setTimeout(() => this.releaseBuzzer('timeout'), GAME_CONFIG.BUZZ_TIMEOUT_MS);
 
     this.emit({ type: 'buzz_granted', playerId, playerName: player.name, buzzTimerEnd });
     this.emit({ type: 'state_changed' });
   }
 
-  handleSubmit(playerId: string, submission: FormulaSubmission): SubmitResultPayload {
+  handleSubmit(playerId: string, submission: FormulaSubmission): SubmitResponse {
     const player = this.players.get(playerId);
 
-    if (!player || this.phase !== 'BUZZED' || this.buzzedPlayerId !== playerId) {
-      return { playerId, playerName: player?.name ?? '', formula: '', result: null, success: false };
+    if (!player?.isConnected || this.phase !== 'BUZZED' || this.buzzedPlayerId !== playerId ||
+        this.buzzTimerEnd === null || Date.now() >= this.buzzTimerEnd) {
+      return { ok: false, message: '수식을 제출할 수 있는 시간이 아닙니다.' };
+    }
+
+    if (!Array.isArray(submission?.operators) || !this.operatorsMatchCurrentDice(submission.operators)) {
+      return { ok: false, message: '현재 주사위의 연산자 3개를 사용해 주세요.' };
     }
 
     const { cardIds, operators } = submission;
-
-    if (!this.currentOperators || !this.operatorsMatchCurrentDice(operators)) {
-      const payload: SubmitResultPayload = {
-        playerId,
-        playerName: player.name,
-        formula: '허용되지 않은 연산자',
-        result: null,
-        success: false,
-      };
-      this.emit({ type: 'submit_result', payload });
-      this.emit({ type: 'state_changed' });
-      return payload;
-    }
-
-    if (new Set(cardIds).size !== GAME_CONFIG.CARDS_IN_FORMULA) {
-      return { playerId, playerName: player.name, formula: '', result: null, success: false };
+    if (!Array.isArray(cardIds) || cardIds.length !== GAME_CONFIG.CARDS_IN_FORMULA ||
+        new Set(cardIds).size !== GAME_CONFIG.CARDS_IN_FORMULA) {
+      return { ok: false, message: '서로 다른 카드 4장을 골라 주세요.' };
     }
 
     const cardMap = new Map(player.cards.map((card) => [card.id, card]));
     const usedCards = cardIds.map((id) => cardMap.get(id)).filter((card): card is Card => card !== undefined);
 
     if (usedCards.length !== GAME_CONFIG.CARDS_IN_FORMULA) {
-      return { playerId, playerName: player.name, formula: '', result: null, success: false };
+      return { ok: false, message: '교체된 카드가 있습니다. 현재 카드로 다시 골라 주세요.' };
     }
 
     const cardValues = usedCards.map((card) => card.value) as [number, number, number, number];
@@ -283,7 +285,7 @@ export class GameRoom {
     const formula = evalResult.formula;
     const result = evalResult.value;
 
-    const matchedNumber = result !== null && this.remainingNumbers.includes(result) ? result : undefined;
+    const matchedNumber = result !== null && this.getRemainingNumbers(player).has(result) ? result : undefined;
     const success = matchedNumber !== undefined;
     const payload: SubmitResultPayload = {
       playerId,
@@ -293,9 +295,9 @@ export class GameRoom {
       success,
       matchedNumber,
     };
+    const response: SubmitResponse = { ok: true, result: result ?? undefined, matched: success };
 
     if (success && matchedNumber !== undefined) {
-      this.remainingNumbers = this.remainingNumbers.filter((number) => number !== matchedNumber);
       player.completedNumbers.push(matchedNumber);
 
       const usedCardIdSet = new Set(cardIds);
@@ -306,11 +308,14 @@ export class GameRoom {
 
       if (player.completedNumbers.length >= GAME_CONFIG.WINNING_NUMBER_COUNT) {
         this.phase = 'GAME_OVER';
+        this.buzzedPlayerId = null;
+        this.buzzTimerEnd = null;
+        this.roundTimerEnd = null;
         this.winner = playerId;
         this.emit({ type: 'submit_result', payload });
         this.emit({ type: 'game_over', winnerId: playerId, winnerName: player.name });
         this.emit({ type: 'state_changed' });
-        return payload;
+        return response;
       }
 
       this.phase = 'ROLLING';
@@ -322,10 +327,11 @@ export class GameRoom {
       this.rollDice();
     } else {
       this.emit({ type: 'submit_result', payload });
-      this.emit({ type: 'state_changed' });
+      if (player.isBot) this.releaseBuzzer('fail');
+      else this.emit({ type: 'state_changed' });
     }
 
-    return payload;
+    return response;
   }
 
   forceRerollDice(): void {
@@ -341,7 +347,6 @@ export class GameRoom {
     if (this.phase === 'LOBBY' || this.phase === 'GAME_OVER') return;
     this.clearTimers();
     this.winningNumbers = this.generateWinningNumbers();
-    this.remainingNumbers = [...this.winningNumbers];
     for (const player of this.players.values()) {
       player.completedNumbers = [];
     }
@@ -351,40 +356,55 @@ export class GameRoom {
 
   handleUseItem(playerId: string, cardId: string): boolean {
     const player = this.players.get(playerId);
-    if (!player || player.isBot) return false;
+    if (!player?.isConnected || player.isBot || !this.currentOperators ||
+        (this.phase !== 'ROLLING' && this.phase !== 'BUZZED')) return false;
     if (player.itemUsesThisRound >= GAME_CONFIG.ITEM_USES_PER_ROUND) return false;
 
     const cardIndex = player.cards.findIndex((card) => card.id === cardId);
     if (cardIndex === -1) return false;
 
-    player.cards.splice(cardIndex, 1);
-    const [newCard] = this.dealCards(1);
-    player.cards.push(newCard);
-    player.itemUsesThisRound += 1;
-
-    this.emit({ type: 'state_changed' });
-    return true;
+    // Do not strand the player or charge an exchange for an unchanged card.
+    const original = player.cards[cardIndex];
+    const values: CardValue[] = [];
+    for (let value = 1; value <= GAME_CONFIG.CARD_VALUE_MAX; value++) {
+      if (value !== original.value) values.push(value as CardValue);
+    }
+    const nextCards = player.cards.slice();
+    while (values.length) {
+      const [value] = values.splice(this.randomBetween(0, values.length - 1), 1);
+      nextCards[cardIndex] = { id: uuidv4(), value };
+      if (!this.findSolutions({ ...player, cards: nextCards }, this.currentOperators, 1).length) continue;
+      player.cards = nextCards;
+      player.itemUsesThisRound += 1;
+      this.emit({ type: 'state_changed' });
+      return true;
+    }
+    return false;
   }
 
   private scheduleAiAttempt(): void {
     const aiPlayer = [...this.players.values()].find((player) => player.isBot);
-    if (!aiPlayer || this.phase !== 'ROLLING' || !this.currentOperators) return;
+    if (!aiPlayer?.canBuzz || this.phase !== 'ROLLING' || !this.currentOperators || this.isEmpty()) return;
 
     const profile = AI_PROFILES[this.difficulty];
-    if (Math.random() > profile.attemptChance) return;
+    if (!this.aiWillAttempt) return;
 
     const solutions = this.findSolutions(aiPlayer, this.currentOperators, 30);
     if (solutions.length === 0) return;
 
     const remainingRoundMs = this.roundTimerEnd ? this.roundTimerEnd - Date.now() : GAME_CONFIG.ROUND_TIMEOUT_MS;
-    if (remainingRoundMs <= profile.minBuzzDelayMs) return;
-
-    const maxDelay = Math.min(profile.maxBuzzDelayMs, remainingRoundMs - 1_000);
+    const maxDelay = Math.min(profile.maxBuzzDelayMs, remainingRoundMs - 1);
+    if (maxDelay < profile.minBuzzDelayMs) return;
     const buzzDelay = this.randomBetween(profile.minBuzzDelayMs, maxDelay);
-    const selectedSolution = this.pickRandom(solutions);
+    // A mistake still has to use real cards and dice, and goes through normal scoring.
+    const mistake = Math.random() < profile.mistakeChance
+      ? this.findSolutions(aiPlayer, this.currentOperators, 1, false)[0]
+      : undefined;
+    const selectedSolution = mistake ?? this.pickRandom(solutions);
 
     this.aiBuzzTimer = setTimeout(() => {
-      if (this.phase !== 'ROLLING' || this.buzzedPlayerId !== null) return;
+      this.aiBuzzTimer = null;
+      if (this.phase !== 'ROLLING' || this.buzzedPlayerId !== null || this.isEmpty()) return;
 
       this.handleBuzz(aiPlayer.id);
       if (this.buzzedPlayerId !== aiPlayer.id) return;
@@ -398,21 +418,18 @@ export class GameRoom {
     }, buzzDelay);
   }
 
-  private findSolutions(player: Player, operators: Operator[], limit: number): FormulaSubmission[] {
+  private findSolutions(player: Player, operators: Operator[], limit: number, match = true): FormulaSubmission[] {
     const solutions: FormulaSubmission[] = [];
-    const seen = new Set<string>();
-    const cardOrders = this.permutations(player.cards, GAME_CONFIG.CARDS_IN_FORMULA) as [Card, Card, Card, Card][];
+    const remainingNumbers = this.getRemainingNumbers(player);
+    const cardOrders = this.getDistinctCardOrders(player.cards);
     const operatorOrders = this.uniquePermutations(operators, GAME_CONFIG.CARDS_IN_FORMULA - 1) as [Operator, Operator, Operator][];
 
     for (const cards of cardOrders) {
-      const values = cards.map((card) => card.value) as [number, number, number, number];
+      const values = cards.map((card) => card.value) as CardValues;
       for (const operatorOrder of operatorOrders) {
-        const { value, formula } = evaluate(values, operatorOrder);
-        if (value === null || !this.remainingNumbers.includes(value)) continue;
+        const { value } = evaluate(values, operatorOrder);
+        if (value === null || remainingNumbers.has(value) !== match) continue;
 
-        const key = `${formula}:${value}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
         solutions.push({
           cardIds: cards.map((card) => card.id) as [string, string, string, string],
           operators: operatorOrder,
@@ -424,26 +441,30 @@ export class GameRoom {
     return solutions;
   }
 
-  private onBuzzTimeout(): void {
+  private releaseBuzzer(reason: 'timeout' | 'fail'): void {
     if (this.phase !== 'BUZZED') return;
 
+    const player = this.buzzedPlayerId && this.players.get(this.buzzedPlayerId);
+    if (player) player.canBuzz = false;
+    this.clearTimers();
     this.phase = 'ROLLING';
     this.buzzedPlayerId = null;
     this.buzzTimerEnd = null;
 
-    this.emit({ type: 'dice_reset', reason: 'timeout' });
-    this.emit({ type: 'state_changed' });
-
     const remainingMs = this.roundTimerEnd ? this.roundTimerEnd - Date.now() : 0;
-    if (remainingMs > 0) {
+    if (remainingMs > 0) this.scheduleAiAttempt();
+    const humanCanBuzz = [...this.players.values()].some(
+      (player) => !player.isBot && player.canBuzz && player.isConnected
+    );
+    if (remainingMs > 0 && (humanCanBuzz || this.aiBuzzTimer)) {
       this.roundTimer = setTimeout(() => this.onRoundTimeout(), remainingMs);
-      this.scheduleAiAttempt();
+      this.emit({ type: 'state_changed' });
     } else {
-      this.onRoundTimeout();
+      this.onRoundTimeout(reason);
     }
   }
 
-  private onRoundTimeout(): void {
+  private onRoundTimeout(reason: 'timeout' | 'fail' = 'timeout'): void {
     if (this.phase === 'GAME_OVER') return;
     this.phase = 'ROLLING';
     this.buzzedPlayerId = null;
@@ -451,7 +472,7 @@ export class GameRoom {
     this.roundTimerEnd = null;
     this.currentOperators = null;
 
-    this.emit({ type: 'dice_reset', reason: 'timeout' });
+    this.emit({ type: 'dice_reset', reason });
     this.emit({ type: 'state_changed' });
     this.rollDice();
   }
@@ -466,22 +487,32 @@ export class GameRoom {
   }
 
   private drawOperators(): [Operator, Operator, Operator] {
+    // Include the player's hand even during the reconnect grace period.
+    const hands = [...this.players.values()].map((player) => ({
+      targets: this.getRemainingNumbers(player),
+      orders: this.getDistinctCardOrders(player.cards).map((cards) => cards.map((card) => card.value) as CardValues),
+    }));
     const candidates = this.getAllOperatorRolls()
-      .map((operators) => this.scoreOperators(operators))
-      .filter((candidate) => candidate.score > 0)
+      .map((operators) => this.scoreOperators(operators, hands))
+      .filter((candidate) => candidate.playerCount === hands.length)
       .sort((a, b) => b.score - a.score);
 
-    if (candidates.length === 0) return this.drawRandomOperators();
-    return this.pickCandidateByDifficulty(candidates).operators;
+    if (candidates.length === 0) return this.redealForSolvableRoll();
+    return this.pickRandom(candidates.slice(0, 20)).operators;
   }
 
-  private drawRandomOperators(): [Operator, Operator, Operator] {
-    return [this.randomOperator(), this.randomOperator(), this.randomOperator()];
-  }
-
-  private randomOperator(): Operator {
-    const index = Math.floor(Math.random() * GAME_CONFIG.OPERATORS.length);
-    return GAME_CONFIG.OPERATORS[index];
+  private redealForSolvableRoll(): [Operator, Operator, Operator] {
+    // One copy of 1..6 plus any two cards covers every target with +, - and ★.
+    for (const player of this.players.values()) {
+      const cards = this.dealCards(GAME_CONFIG.CARDS_PER_PLAYER);
+      for (let i = 0; i < GAME_CONFIG.CARD_VALUE_MAX; i++) cards[i].value = (i + 1) as CardValue;
+      for (let i = cards.length - 1; i > 0; i--) {
+        const j = this.randomBetween(0, i);
+        [cards[i], cards[j]] = [cards[j], cards[i]];
+      }
+      player.cards = cards;
+    }
+    return ['+', '-', '★'];
   }
 
   private getAllOperatorRolls(): [Operator, Operator, Operator][] {
@@ -503,22 +534,22 @@ export class GameRoom {
     return rolls;
   }
 
-  private scoreOperators(operators: [Operator, Operator, Operator]): OperatorCandidateScore {
-    const activePlayers = [...this.players.values()].filter((player) => player.isConnected);
+  private scoreOperators(
+    operators: [Operator, Operator, Operator],
+    hands: { targets: Set<number>; orders: CardValues[] }[],
+  ): OperatorCandidateScore {
     const matchedNumbers = new Set<number>();
     const solutionCounts: number[] = [];
     let formulaCount = 0;
     const operatorOrders = this.uniquePermutations(operators, GAME_CONFIG.CARDS_IN_FORMULA - 1) as [Operator, Operator, Operator][];
 
-    for (const player of activePlayers) {
+    for (const { targets, orders } of hands) {
       let playerSolutions = 0;
-      const cardOrders = this.permutations(player.cards, GAME_CONFIG.CARDS_IN_FORMULA) as [Card, Card, Card, Card][];
 
-      for (const cards of cardOrders) {
-        const values = cards.map((card) => card.value) as [number, number, number, number];
+      for (const values of orders) {
         for (const operatorOrder of operatorOrders) {
           const { value } = evaluate(values, operatorOrder);
-          if (value !== null && this.remainingNumbers.includes(value)) {
+          if (value !== null && targets.has(value)) {
             matchedNumbers.add(value);
             playerSolutions += 1;
             formulaCount += 1;
@@ -545,27 +576,6 @@ export class GameRoom {
     };
   }
 
-  private pickCandidateByDifficulty(candidates: OperatorCandidateScore[]): OperatorCandidateScore {
-    const activePlayerCount = [...this.players.values()].filter((player) => player.isConnected).length;
-
-    if (this.difficulty === 'easy') {
-      const fairCandidates = candidates.filter((candidate) => candidate.playerCount === activePlayerCount);
-      const pool = (fairCandidates.length > 0 ? fairCandidates : candidates).slice(0, 20);
-      return this.pickRandom(pool);
-    }
-
-    if (this.difficulty === 'normal') {
-      const coveredCandidates = candidates.filter((candidate) => candidate.playerCount >= Math.ceil(activePlayerCount / 2));
-      const source = coveredCandidates.length > 0 ? coveredCandidates : candidates;
-      const start = Math.floor(source.length * 0.2);
-      const end = Math.max(start + 1, Math.floor(source.length * 0.65));
-      return this.pickRandom(source.slice(start, end));
-    }
-
-    const start = Math.floor(candidates.length * 0.55);
-    return this.pickRandom(candidates.slice(start));
-  }
-
   private operatorsMatchCurrentDice(operators: [Operator, Operator, Operator]): boolean {
     if (!this.currentOperators || this.currentOperators.length !== operators.length) return false;
     const submitted = [...operators].sort();
@@ -581,22 +591,24 @@ export class GameRoom {
     return items[Math.floor(Math.random() * items.length)];
   }
 
-  private uniquePermutations<T>(arr: T[], r: number): T[][] {
-    const seen = new Set<string>();
-    return this.permutations(arr, r).filter((item) => {
-      const key = JSON.stringify(item);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+  private getDistinctCardOrders(cards: Card[]): CardOrder[] {
+    return this.permutations(cards, GAME_CONFIG.CARDS_IN_FORMULA, (card) => card.value) as CardOrder[];
   }
 
-  private permutations<T>(arr: T[], r: number): T[][] {
+  private uniquePermutations<T>(arr: T[], r: number): T[][] {
+    return this.permutations(arr, r, (item) => item);
+  }
+
+  private permutations<T>(arr: T[], r: number, keyOf: (item: T) => unknown): T[][] {
     if (r === 0) return [[]];
     const result: T[][] = [];
+    const seen = new Set<unknown>();
     for (let i = 0; i < arr.length; i++) {
+      const key = keyOf(arr[i]);
+      if (seen.has(key)) continue;
+      seen.add(key);
       const rest = [...arr.slice(0, i), ...arr.slice(i + 1)];
-      for (const permutation of this.permutations(rest, r - 1)) {
+      for (const permutation of this.permutations(rest, r - 1, keyOf)) {
         result.push([arr[i], ...permutation]);
       }
     }
@@ -612,6 +624,10 @@ export class GameRoom {
       numbers.add(number);
     }
     return [...numbers].sort((a, b) => a - b);
+  }
+
+  private getRemainingNumbers(player: Player): Set<number> {
+    return new Set(this.winningNumbers.filter((number) => !player.completedNumbers.includes(number)));
   }
 
   private clearTimers(): void {
@@ -643,7 +659,6 @@ export class GameRoom {
       difficulty: this.difficulty,
       phase: this.phase,
       winningNumbers: this.winningNumbers,
-      remainingNumbers: this.remainingNumbers,
       currentOperators: this.currentOperators,
       players,
       buzzedPlayerId: this.buzzedPlayerId,

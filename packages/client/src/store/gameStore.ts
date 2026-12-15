@@ -11,6 +11,7 @@ interface GameStore {
   // 내 세션
   playerId: string | null;
   roomId: string | null;
+  resumeToken: string | null;
   playerName: string;
 
   // 게임 상태
@@ -21,7 +22,7 @@ interface GameStore {
   lastSubmitFormula: string | null;
 
   // 액션
-  setSession: (playerId: string, roomId: string) => void;
+  setSession: (playerId: string, roomId: string, resumeToken: string) => void;
   setPlayerName: (name: string) => void;
   setRoomState: (state: GameRoomState) => void;
   addNotification: (message: string, type: Notification['type']) => void;
@@ -35,12 +36,13 @@ let notifId = 0;
 export const useGameStore = create<GameStore>((set) => ({
   playerId: null,
   roomId: null,
+  resumeToken: null,
   playerName: '',
   roomState: null,
   notifications: [],
   lastSubmitFormula: null,
 
-  setSession: (playerId, roomId) => set({ playerId, roomId }),
+  setSession: (playerId, roomId, resumeToken) => set({ playerId, roomId, resumeToken }),
   setPlayerName: (name) => set({ playerName: name }),
   setRoomState: (state) => set({ roomState: state }),
   addNotification: (message, type) =>
@@ -54,7 +56,7 @@ export const useGameStore = create<GameStore>((set) => ({
     set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
   setLastSubmitFormula: (formula) => set({ lastSubmitFormula: formula }),
   reset: () =>
-    set({ playerId: null, roomId: null, roomState: null, notifications: [], lastSubmitFormula: null }),
+    set({ playerId: null, roomId: null, resumeToken: null, roomState: null, notifications: [], lastSubmitFormula: null }),
 }));
 
 // 편의 셀렉터

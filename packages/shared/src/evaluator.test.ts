@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { evaluate } from './evaluator';
+import { evaluate, getAllValidResults } from './evaluator';
 
 describe('evaluate', () => {
   describe('기본 사칙연산', () => {
@@ -38,6 +38,24 @@ describe('evaluate', () => {
   });
 
   describe('★ (별) 연산자', () => {
+    it('큰 거듭제곱을 지수 표기법의 일부 숫자로 잘못 읽지 않음', () => {
+      expect(evaluate([6, 6, 6, 2], ['^', '^', '★']).value).toBeNull();
+      expect(evaluate([2, 6, 6, 6], ['★', '^', '^']).value).toBeNull();
+    });
+
+    it('중간값이 45를 넘어도 마지막에 유효한 정수가 되면 인정', () => {
+      expect(evaluate([6, 3, 6, 2], ['^', '÷', '-']).value).toBe(34);
+    });
+
+    it('구제용 손패는 나머지 두 장의 값에 관계없이 모든 당첨번호를 만들 수 있음', () => {
+      for (let a = 1; a <= 6; a++) {
+        for (let b = a; b <= 6; b++) {
+          const results = getAllValidResults([1, 2, 3, 4, 5, 6, a, b], ['+', '-', '★']);
+          expect(results.size).toBe(45);
+        }
+      }
+    });
+
     it('두 숫자를 이어붙임: 3 ★ 5 = 35', () => {
       // 3+1=4... 다르게: 3★5 단독으로 만들기: 1+2★5-1
       // 1+2=3, 5-1=4, 3★4=34 → value: 34 (범위 초과 아님, 1~45)

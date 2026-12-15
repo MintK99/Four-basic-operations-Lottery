@@ -2,14 +2,15 @@ import { useState } from 'react';
 import type { GameDifficulty } from '@lottery/shared';
 import { useGameStore } from '../store/gameStore';
 import socket from '../socket';
+import { Rules } from '../components/Rules';
 
 const DIFFICULTY_OPTIONS: { value: GameDifficulty; label: string; description: string }[] = [
-  { value: 'easy', label: '쉬움', description: 'AI가 천천히 움직이고 정답 기회를 자주 놓칩니다.' },
-  { value: 'normal', label: '보통', description: 'AI가 적당한 속도와 정확도로 경쟁합니다.' },
-  { value: 'hard', label: '어려움', description: 'AI가 빠르고 높은 확률로 정답을 찾아냅니다.' },
+  { value: 'easy', label: '쉬움', description: 'AI 루키는 18~28초 뒤에 도전하고 종종 계산을 틀립니다.' },
+  { value: 'normal', label: '보통', description: 'AI 챌린저는 12~20초 뒤에 도전하고 가끔 실수합니다.' },
+  { value: 'hard', label: '어려움', description: 'AI 마스터는 7~13초 뒤에 도전하고 실수가 드뭅니다.' },
 ];
 
-export function HomePage({ onEnterGame }: { onEnterGame: () => void }) {
+export function HomePage() {
   const { setSession, setPlayerName, playerName } = useGameStore();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -23,23 +24,41 @@ export function HomePage({ onEnterGame }: { onEnterGame: () => void }) {
     }
 
     setLoading(true);
-    const createSoloGame = () => {
-      socket.emit('room:create', { playerName: playerName.trim(), difficulty }, (res) => {
+    const onConnect = () => {
+      cleanup();
+      socket.timeout(5_000).emit('room:create', { playerName: playerName.trim(), difficulty }, (err, res) => {
         setLoading(false);
-        if (res.ok && res.roomId && res.playerId) {
-          setSession(res.playerId, res.roomId);
-          onEnterGame();
+        if (err) {
+          socket.disconnect();
+          setError('서버 응답이 늦습니다. 다시 시도해 주세요.');
+        } else if (res.ok && res.roomId && res.playerId && res.resumeToken) {
+          setSession(res.playerId, res.roomId, res.resumeToken);
         } else {
+          socket.disconnect();
           setError(res.message ?? '게임 생성 실패');
         }
       });
     };
 
-    if (!socket.connected) {
+    const onConnectError = () => {
+      cleanup();
+      socket.disconnect();
+      setLoading(false);
+      setError('서버에 연결할 수 없습니다. 다시 시도해 주세요.');
+    };
+    const connectionTimer = setTimeout(onConnectError, 5_000);
+
+    function cleanup() {
+      clearTimeout(connectionTimer);
+      socket.off('connect', onConnect);
+      socket.off('connect_error', onConnectError);
+    }
+
+    if (socket.connected) onConnect();
+    else {
+      socket.once('connect', onConnect);
+      socket.once('connect_error', onConnectError);
       socket.connect();
-      socket.once('connect', createSoloGame);
-    } else {
-      createSoloGame();
     }
   }
 
@@ -105,10 +124,11 @@ export function HomePage({ onEnterGame }: { onEnterGame: () => void }) {
           </button>
         </div>
 
-        <div className="mt-6 text-xs text-gray-500 text-center space-y-1">
+        <div className="mt-5 text-xs text-gray-300 text-center space-y-1">
           <p>숫자카드 8장 중 4장과 연산자 3개로 수식을 만드세요.</p>
+          <p>한 라운드는 60초, 카드 교체는 라운드당 3회입니다.</p>
           <p>버저를 먼저 누르면 30초 동안 답을 제출할 수 있습니다.</p>
-          <p>당첨번호 6개를 먼저 완성하면 승리합니다.</p>
+          <Rules />
         </div>
       </div>
     </div>

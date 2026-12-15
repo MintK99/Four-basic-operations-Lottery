@@ -26,7 +26,6 @@ export interface GameRoomState {
   difficulty: GameDifficulty;
   phase: GamePhase;
   winningNumbers: number[];
-  remainingNumbers: number[];
   currentOperators: Operator[] | null;
   players: PlayerSnapshot[];
   buzzedPlayerId: string | null;
@@ -54,6 +53,8 @@ export interface FormulaSubmission {
 export interface ClientToServerEvents {
   'room:create': (payload: { playerName: string; difficulty?: GameDifficulty }, cb: (res: RoomCreateResponse) => void) => void;
   'room:join': (payload: { roomId: string; playerName: string }, cb: (res: RoomJoinResponse) => void) => void;
+  'room:resume': (payload: { token: string }, cb: (res: AckResponse) => void) => void;
+  'room:leave': () => void;
   'game:start': (cb: (res: AckResponse) => void) => void;
   'game:buzz': (payload: { clientTimestamp: number }) => void;
   'game:submit': (payload: FormulaSubmission, cb: (res: SubmitResponse) => void) => void;
@@ -80,10 +81,12 @@ export interface AckResponse {
 export interface RoomCreateResponse extends AckResponse {
   roomId?: string;
   playerId?: string;
+  resumeToken?: string;
 }
 
 export interface RoomJoinResponse extends AckResponse {
   playerId?: string;
+  resumeToken?: string;
 }
 
 export interface SubmitResponse extends AckResponse {
@@ -111,6 +114,7 @@ export const GAME_CONFIG = {
   CARD_VALUE_MAX: 6 as CardValue,
   OPERATORS: ['+', '-', '×', '÷', '^', '★'] as Operator[],
   BUZZ_TIMEOUT_MS: 30_000,
-  ROUND_TIMEOUT_MS: 180_000,
-  ITEM_USES_PER_ROUND: 1000,
+  ROUND_TIMEOUT_MS: 60_000,
+  RECONNECT_GRACE_MS: 30_000,
+  ITEM_USES_PER_ROUND: 3,
 } as const;

@@ -1,21 +1,22 @@
-import { useState } from 'react';
 import { HomePage } from './pages/HomePage';
 import { GamePage } from './pages/GamePage';
 import { Notifications } from './components/Notification';
 import { useSocketEvents } from './hooks/useSocketEvents';
-
-type AppPage = 'home' | 'game';
+import { useGameStore } from './store/gameStore';
 
 export default function App() {
-  const [page, setPage] = useState<AppPage>('home');
-
-  useSocketEvents();
+  const playerId = useGameStore((s) => s.playerId);
+  const recovering = useSocketEvents();
 
   return (
     <>
       <Notifications />
-      {page === 'home' ? (
-        <HomePage onEnterGame={() => setPage('game')} />
+      {!playerId ? (
+        <HomePage />
+      ) : recovering ? (
+        <main className="min-h-screen grid place-items-center p-4 text-white" role="status">
+          대결에 다시 연결하는 중...
+        </main>
       ) : (
         <GamePage />
       )}

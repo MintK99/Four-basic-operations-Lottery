@@ -31,8 +31,7 @@ io.on('connection', (socket) => {
 
   socket.on('room:create', ({ playerName, difficulty }, cb) => {
     try {
-      const { roomId, playerId } = manager.createRoom(socket, playerName, difficulty ?? 'easy');
-      cb({ ok: true, roomId, playerId });
+      cb({ ok: true, ...manager.createRoom(socket, playerName, difficulty ?? 'easy') });
     } catch (e) {
       cb({ ok: false, message: String(e) });
     }
@@ -40,8 +39,14 @@ io.on('connection', (socket) => {
 
   socket.on('room:join', ({ roomId, playerName }, cb) => {
     const result = manager.joinRoom(socket, roomId, playerName);
-    cb(result.ok ? { ok: true, playerId: result.playerId } : { ok: false, message: result.message });
+    cb(result);
   });
+
+  socket.on('room:resume', (payload, cb) => {
+    if (typeof cb === 'function') cb(manager.resumeRoom(socket, payload?.token));
+  });
+
+  socket.on('room:leave', () => manager.leaveRoom(socket));
 
   socket.on('game:start', (cb) => {
     const result = manager.startGame(socket.id);
@@ -53,13 +58,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('game:submit', (submission, cb) => {
-    manager.handleSubmit(socket.id, submission);
-    cb({ ok: true });
+    if (typeof cb === 'function') cb(manager.handleSubmit(socket.id, submission));
   });
 
   socket.on('game:use_item', ({ cardId }, cb) => {
     const ok = manager.handleUseItem(socket.id, cardId);
-    cb({ ok, message: ok ? undefined : '아이템을 사용할 수 없습니다.' });
+    cb({ ok, message: ok ? undefined : '이 카드는 교체할 수 없습니다. 다른 카드를 골라 주세요.' });
   });
 
   socket.on('game:reroll_dice', (cb) => {

@@ -19,12 +19,12 @@ export function BuzzerButton() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className={isBuzzed ? 'hidden lg:flex flex-col items-center gap-2' : 'flex flex-col items-center gap-2'}>
       <button
         onClick={handleBuzz}
         disabled={!canPress}
         className={`
-          relative w-32 h-32 rounded-full font-black text-xl border-4 transition-all duration-200
+          relative w-24 h-24 lg:w-32 lg:h-32 rounded-full font-black text-xl border-4 transition-all duration-200
           select-none focus:outline-none
           ${
             isBuzzed
@@ -38,9 +38,10 @@ export function BuzzerButton() {
         {isBuzzed ? '입력 중' : '버저'}
       </button>
 
-      <div className="text-xs text-center text-gray-400 h-4">
+      <div className="text-xs text-center text-gray-300 empty:hidden">
         {isBuzzed && '30초 안에 수식을 완성하세요.'}
         {isOpponentBuzzed && `${buzzedPlayer?.name ?? 'AI'}가 답을 제출하는 중...`}
+        {phase === 'ROLLING' && !myPlayer.canBuzz && '시간 초과. 다음 주사위부터 다시 도전할 수 있습니다.'}
         {phase === 'LOBBY' && '게임을 준비하는 중...'}
       </div>
     </div>

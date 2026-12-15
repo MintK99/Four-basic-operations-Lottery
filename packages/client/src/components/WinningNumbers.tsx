@@ -1,24 +1,25 @@
-import { useGameStore } from '../store/gameStore';
+import { useGameStore, useMyPlayer } from '../store/gameStore';
 
 export function WinningNumbers() {
   const roomState = useGameStore((s) => s.roomState);
+  const myPlayer = useMyPlayer();
   if (!roomState) return null;
 
-  const { winningNumbers, remainingNumbers } = roomState;
+  const { winningNumbers } = roomState;
 
   return (
-    <div className="bg-lottery-card rounded-xl p-4 border border-lottery-panel">
-      <h2 className="text-lottery-gold text-sm font-bold mb-3 tracking-wider uppercase">
+    <div className="bg-lottery-card rounded-lg p-2 lg:p-4 border border-lottery-panel">
+      <h2 className="text-lottery-gold text-sm font-bold mb-1 lg:mb-3">
         🎰 당첨 번호
       </h2>
-      <div className="flex flex-wrap gap-2 justify-center">
+      <div className="flex gap-1 sm:gap-2 justify-center">
         {winningNumbers.map((num) => {
-          const completed = !remainingNumbers.includes(num);
+          const completed = myPlayer?.completedNumbers.includes(num);
           return (
             <div
               key={num}
               className={`
-                w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm
+                w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-bold text-sm
                 border-2 transition-all duration-500
                 ${
                   completed
