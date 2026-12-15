@@ -1,4 +1,4 @@
-import { RotateCcw } from 'lucide-react';
+import { PencilLine, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { Card, Operator, FormulaSubmission } from '@lottery/shared';
 import { useGameStore, useMyPlayer } from '../store/gameStore';
@@ -6,15 +6,6 @@ import socket from '../socket';
 
 const OPERATOR_DISPLAY: Record<Operator, string> = {
   '+': '+', '-': '−', '×': '×', '÷': '÷', '^': '^', '★': '★',
-};
-
-const OPERATOR_COLORS: Record<Operator, string> = {
-  '+': 'text-green-400 border-green-600',
-  '-': 'text-red-400 border-red-600',
-  '×': 'text-blue-400 border-blue-600',
-  '÷': 'text-yellow-400 border-yellow-600',
-  '^': 'text-purple-400 border-purple-600',
-  '★': 'text-orange-400 border-orange-600',
 };
 
 export function FormulaBuilder() {
@@ -122,152 +113,66 @@ function FormulaInput({ cards, currentOperators, onError }: {
   }
 
   return (
-    <div className="w-full bg-lottery-card rounded-lg p-2 lg:p-4 border-2 border-lottery-gold">
-      <h2 className="text-lottery-gold text-sm font-bold mb-2">
-        수식 만들기
-      </h2>
-
-      {/* 수식 슬롯 */}
-      <div className={`flex items-center gap-1 justify-center mb-2 ${submitting ? 'pointer-events-none' : ''}`}>
-        {[0, 1, 2, 3].map((i) => (
-          <div key={`slot-${i}`} className="contents">
-            <CardSlot card={cardSlots[i]} onRemove={() => removeCard(i)} />
-            {i < 3 && (
-              <OperatorSlot
-                op={resolvedOps[i] ?? null}
-                onRemove={() => removeOperator(i)}
-              />
-            )}
-          </div>
-        ))}
-      </div>
-
-      {/* 카드 패 */}
-      <div className="mb-2">
-        <p className="text-xs text-gray-300 mb-1">카드 선택 (4장)</p>
-        <div className="grid grid-cols-8 gap-1">
-          {cards.map((card) => {
-            const used = usedCardIds.has(card.id);
-            const emptySlot = cardSlots.findIndex((s) => s === null);
-            return (
-              <button
-                key={card.id}
-                disabled={submitting || used || emptySlot === -1}
-                onClick={() => !used && emptySlot !== -1 && placeCard(card, emptySlot)}
-                className={`
-                  min-w-0 h-11 rounded-lg border-2 font-bold text-lg transition-colors
-                  ${
-                    used
-                      ? 'bg-gray-800 border-gray-700 text-gray-600 cursor-not-allowed'
-                      : 'bg-lottery-panel border-lottery-gold text-white hover:bg-lottery-gold hover:text-lottery-dark cursor-pointer active:scale-95'
-                  }
-                `}
-              >
-                {card.value}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 연산자 선택 */}
-      <div className="mb-2">
-        <p className="text-xs text-gray-300 mb-1">연산자 배치</p>
-        <div className="grid grid-cols-3 gap-2">
-          {currentOperators.map((op, diceIdx) => {
-            // 이 주사위가 이미 어느 수식 슬롯에 배치됐는지 확인
-            const placed = usedDiceIndices.has(diceIdx);
-            const emptyOpSlot = opSlots.findIndex((s) => s === null);
-            return (
-              <button
-                key={diceIdx}
-                disabled={submitting || placed || emptyOpSlot === -1}
-                onClick={() => !placed && emptyOpSlot !== -1 && placeOperator(diceIdx, emptyOpSlot)}
-                className={`
-                  h-10 rounded-lg border-2 font-bold text-lg transition-colors
-                  ${OPERATOR_COLORS[op]}
-                  ${
-                    placed
-                      ? 'opacity-30 cursor-not-allowed bg-gray-900'
-                      : 'bg-lottery-dark hover:bg-lottery-panel cursor-pointer active:scale-95'
-                  }
-                `}
-              >
-                {OPERATOR_DISPLAY[op]}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 미리보기 */}
-      <div className="h-6 text-center">
-        <span className="text-gray-300 font-mono text-sm">{previewFormula}</span>
-      </div>
-
-      {/* 버튼 */}
-      <div className="flex gap-2">
-        <button
-          onClick={resetSlots}
-          disabled={submitting}
-          className="w-12 h-11 grid place-items-center rounded-lg bg-gray-700 text-gray-300"
-          title="초기화" aria-label="초기화"
-        >
-          <RotateCcw size={18} />
-        </button>
-        <button
-          onClick={handleSubmit}
-          disabled={!canSubmit || submitting}
-          className={`
-            flex-grow py-2 rounded-lg font-bold text-sm transition-all
-            ${
-              canSubmit
-                ? 'bg-lottery-gold text-lottery-dark hover:brightness-110 active:scale-95 shadow-md'
-                : 'bg-gray-700 text-gray-500 cursor-not-allowed'
-            }
-          `}
-        >
-          제출
+    <section className="formula">
+      <div className="section-title">
+        <h2><PencilLine />수식 만들기</h2>
+        <button onClick={resetSlots} disabled={submitting} className="tool-button"
+          title="초기화" aria-label="초기화">
+          <RotateCcw size={17} />
         </button>
       </div>
-    </div>
-  );
-}
-
-function CardSlot({ card, onRemove }: { card: Card | null; onRemove: () => void }) {
-  return (
-    <button type="button" disabled={!card} aria-label={card ? `${card.value} 카드 빼기` : '빈 카드 칸'}
-      onClick={card ? onRemove : undefined}
-      className={`
-        w-10 min-w-0 h-11 rounded-lg border-2 font-bold text-lg flex items-center justify-center
-        transition-all
-        ${
-          card
-            ? 'bg-lottery-panel border-lottery-gold text-white cursor-pointer hover:border-red-400'
-            : 'bg-lottery-dark border-dashed border-gray-600 text-gray-600'
-        }
-      `}
-    >
-      {card ? card.value : '?'}
-    </button>
-  );
-}
-
-function OperatorSlot({ op, onRemove }: { op: Operator | null; onRemove: () => void }) {
-  return (
-    <button type="button" disabled={!op} aria-label={op ? `${op} 연산자 빼기` : '빈 연산자 칸'}
-      onClick={op ? onRemove : undefined}
-      className={`
-        w-8 h-8 rounded font-bold flex items-center justify-center text-sm border
-        transition-all
-        ${
-          op
-            ? `bg-lottery-dark cursor-pointer ${OPERATOR_COLORS[op]}`
-            : 'border-dashed border-gray-700 text-gray-700'
-        }
-      `}
-    >
-      {op ? OPERATOR_DISPLAY[op] : '·'}
-    </button>
+      <div className="slots">
+        {cardSlots.map((card, i) => {
+          const op = resolvedOps[i];
+          return (
+            <div key={i} className="contents">
+              <button type="button" disabled={!card || submitting}
+                aria-label={card ? `${card.value} 카드 빼기` : '빈 카드 칸'}
+                onClick={() => removeCard(i)} className="number-card">
+                {card?.value ?? '?'}
+              </button>
+              {i < 3 && (
+                <button type="button" disabled={!op || submitting}
+                  aria-label={op ? `${op} 연산자 빼기` : '빈 연산자 칸'}
+                  onClick={() => removeOperator(i)} className="operator" data-op={op}>
+                  {op ? OPERATOR_DISPLAY[op] : '·'}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p>카드 선택 (4장)</p>
+      <div className="hand">
+        {cards.map((card) => {
+          const used = usedCardIds.has(card.id);
+          const empty = cardSlots.indexOf(null);
+          return (
+            <button key={card.id} disabled={submitting || used || empty === -1}
+              onClick={() => placeCard(card, empty)} className="number-card" aria-pressed={used}>
+              {card.value}
+            </button>
+          );
+        })}
+      </div>
+      <p>연산자 배치</p>
+      <div className="operator-picker">
+        {currentOperators.map((op, index) => {
+          const placed = usedDiceIndices.has(index);
+          const empty = opSlots.indexOf(null);
+          return (
+            <button key={index} disabled={submitting || placed || empty === -1}
+              onClick={() => placeOperator(index, empty)}
+              className="operator" data-op={op} aria-pressed={placed}>
+              {OPERATOR_DISPLAY[op]}
+            </button>
+          );
+        })}
+      </div>
+      <div className="preview"><span className="font-mono">{previewFormula}</span></div>
+      <button onClick={handleSubmit} disabled={!canSubmit || submitting} className="primary w-full">
+        제출
+      </button>
+    </section>
   );
 }

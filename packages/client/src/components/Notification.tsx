@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { CheckCircle2, CircleAlert, Info, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { useGameStore } from '../store/gameStore';
 
@@ -6,7 +6,7 @@ export function Notifications() {
   const { notifications } = useGameStore();
 
   return (
-    <div aria-live="polite" className="pointer-events-none fixed bottom-2 right-2 z-50 flex flex-col gap-2 w-80 max-w-[94%] lg:bottom-4 lg:right-4">
+    <div aria-live="polite" className="notices">
       {notifications.map((n) => (
         <NotificationItem key={n.id} {...n} />
       ))}
@@ -29,17 +29,10 @@ function NotificationItem({
     return () => clearTimeout(t);
   }, [id, remove]);
 
-  const bg =
-    type === 'success'
-      ? 'bg-green-700 border-green-500'
-      : type === 'error'
-      ? 'bg-red-800 border-red-600'
-      : 'bg-blue-800 border-blue-600';
-
+  const Icon = type === 'success' ? CheckCircle2 : type === 'error' ? CircleAlert : Info;
   return (
-    <div
-      className={`${bg} border text-white text-sm rounded-lg px-3 py-2 shadow-lg hidden last:flex lg:flex items-center gap-2`}
-    >
+    <div className={`notice ${type}`}>
+      <Icon size={19} aria-hidden />
       <span className="flex-1">{message}</span>
       <button className="pointer-events-auto p-1" aria-label="알림 닫기" title="알림 닫기" onClick={() => remove(id)}><X size={16} /></button>
     </div>

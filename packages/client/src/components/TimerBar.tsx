@@ -1,3 +1,4 @@
+import { Timer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { GAME_CONFIG } from '@lottery/shared';
 import { useGameStore } from '../store/gameStore';
@@ -15,69 +16,22 @@ export function TimerBar() {
 
   const { buzzTimerEnd, roundTimerEnd, phase } = roomState;
 
-  if (phase === 'BUZZED' && buzzTimerEnd) {
-    const remaining = Math.max(0, buzzTimerEnd - now);
-    const total = GAME_CONFIG.BUZZ_TIMEOUT_MS;
-    const pct = (remaining / total) * 100;
+  const typing = phase === 'BUZZED';
+  const end = typing ? buzzTimerEnd : roundTimerEnd;
+  if (!end) return null;
 
-    return (
-      <TimerDisplay
-        remaining={remaining}
-        pct={pct}
-        color="bg-red-500"
-        label="수식 입력 시간"
-        urgent={remaining < 5_000}
-      />
-    );
-  }
-
-  if ((phase === 'ROLLING' || phase === 'BUZZED') && roundTimerEnd) {
-    const remaining = Math.max(0, roundTimerEnd - now);
-    const total = GAME_CONFIG.ROUND_TIMEOUT_MS;
-    const pct = (remaining / total) * 100;
-
-    return (
-      <TimerDisplay
-        remaining={remaining}
-        pct={pct}
-        color="bg-blue-500"
-        label="라운드 시간"
-        urgent={remaining < 30_000}
-      />
-    );
-  }
-
-  return null;
-}
-
-function TimerDisplay({
-  remaining,
-  pct,
-  color,
-  label,
-  urgent,
-}: {
-  remaining: number;
-  pct: number;
-  color: string;
-  label: string;
-  urgent: boolean;
-}) {
-  const secs = Math.ceil(remaining / 1000);
+  const duration = typing ? GAME_CONFIG.BUZZ_TIMEOUT_MS : GAME_CONFIG.ROUND_TIMEOUT_MS;
+  const remaining = Math.min(duration, Math.max(0, end - now));
+  const seconds = Math.ceil(remaining / 1000);
 
   return (
-    <div className="bg-lottery-card rounded-lg p-2 lg:p-3 border border-lottery-panel flex flex-col justify-center">
-      <div className="flex justify-between items-center mb-2">
-        <span className="text-xs text-gray-400 font-medium">{label}</span>
-        <span className={`text-lg font-bold ${urgent ? 'text-red-400 animate-pulse' : 'text-white'}`}>
-          {secs}s
-        </span>
+    <div className={seconds <= (typing ? 5 : 10) ? 'timer urgent' : 'timer'}>
+      <div className="timer-label">
+        <h2><Timer /><span>{typing ? '수식 입력 시간' : '라운드 시간'}</span></h2>
+        <strong>{seconds}s</strong>
       </div>
-      <div className="h-2 bg-gray-700 rounded-full overflow-hidden">
-        <div
-          className={`h-full ${color} transition-all duration-100 rounded-full`}
-          style={{ width: `${Math.min(100, pct)}%` }}
-        />
+      <div className="track">
+        <div style={{ width: `${remaining * 100 / duration}%` }} />
       </div>
     </div>
   );

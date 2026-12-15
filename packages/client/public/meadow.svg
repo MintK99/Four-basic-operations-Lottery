@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 440" preserveAspectRatio="none" fill="none">
+  <defs>
+    <g id="tree">
+      <path d="M-37-64C-66-120-30-208-1-212C35-214 61-114 40-67C26-36-18-35-37-64Z" fill="currentColor"/>
+      <g stroke="#446f5b" opacity=".7" stroke-linecap="round" stroke-width="5.5">
+        <path d="M1-5Q-2-49 0-146M0-71L-21-95M1-104L18-129"/>
+      </g>
+    </g>
+    <g id="bush" fill="currentColor">
+      <path d="M-56 0Q-55-36-29-27C-21-70 27-59 30-29Q53-33 59 0Z"/>
+      <path d="M-18-13l-5-7M-8-16l3-10M36-8l3-6" stroke="#487952" stroke-width="4" opacity=".45" stroke-linecap="round"/>
+    </g>
+    <g id="grass" stroke="#659862" stroke-width="3.6" opacity=".64" stroke-linecap="round">
+      <path d="M-5 0L-9-7M2-2V-13M9-1L14-7"/>
+    </g>
+    <g id="flower">
+      <path d="M1 0Q-1-16 2-30" stroke="#639265" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M0-4Q-13-5-14-16Q-4-16 0-4M1-8Q3-19 14-18Q12-9 1-8" fill="#639265"/>
+      <path d="M0-38C-13-50-19-34-9-31C-24-23-10-13-4-23C-1-7 13-17 7-26C21-21 20-38 9-34C13-47 0-49 0-38" fill="currentColor"/>
+      <circle cx="1" cy="-31" r="5.3" fill="#e5aa40"/>
+    </g>
+    <g id="fence" stroke="#f9f7df" stroke-linecap="round">
+      <path d="M-12-35H299M-11-14H299" stroke-width="7"/>
+      <path d="M0 0V-48M47 0V-48M94 0V-48M141 0V-48M188 0V-48M235 0V-48M282 0V-48" stroke-width="10"/>
+    </g>
+  </defs>
+  <path fill="#d6e9dd" d="M0 155Q80 55 221 157T525 223Q640 174 781 219Q1000 265 1100 200T1385 158Q1450 165 1500 130V440H0Z"/>
+  <path fill="#bedfc6" d="M0 145C200 125 489 299 690 290C1005 274 1200 89 1500 160V440H0Z"/>
+  <g color="#94c3a3">
+    <use href="#tree" transform="translate(323 250) scale(.47)"/>
+    <use href="#tree" transform="translate(366 260) scale(.35)"/>
+    <use href="#tree" transform="translate(1133 251) scale(.5)"/>
+    <use href="#tree" transform="translate(1172 235) scale(.34)"/>
+    <use href="#tree" transform="translate(1345 155) scale(.38)"/>
+    <use href="#tree" transform="translate(1381 154) scale(.55)"/>
+  </g>
+  <path fill="#cfe5af" d="M0 169Q160 162 362 240T725 312Q973 309 1122 239T1500 162V440H0Z"/>
+  <use href="#fence" transform="translate(130 204) rotate(14) scale(.8)"/>
+  <use href="#fence" transform="translate(1194 253) rotate(-12) scale(.85)"/>
+  <path fill="#bddda4" d="M0 185C240 159 379 320 723 323Q970 351 1250 238Q1364 193 1500 208V440H0Z"/>
+  <use href="#tree" color="#73b596" transform="translate(73 262) scale(1.09)"/>
+  <use href="#tree" color="#91c6a1" transform="translate(159 273) scale(.74)"/>
+  <use href="#tree" color="#7bb89a" transform="translate(1402 284) scale(1.15)"/>
+  <use href="#tree" color="#63a58a" transform="translate(1473 260) scale(.84)"/>
+  <use href="#bush" color="#83bc89" transform="translate(86 285) scale(1.4)"/>
+  <use href="#bush" color="#93c689" transform="translate(218 289) scale(.97)"/>
+  <use href="#bush" color="#95c78b" transform="translate(1349 293) scale(1.45)"/>
+  <use href="#bush" color="#80b98c" transform="translate(1468 287) scale(1.6)"/>
+  <path d="M0 267Q222 243 380 307T749 361Q1056 336 1195 304T1500 263V440H0Z" fill="#a8d398"/>
+  <path d="M0 327Q200 247 403 346Q650 459 1106 361Q1388 303 1500 339V440H0Z" fill="#b9dc9e"/>
+  <use href="#grass" x="66" y="300"/><use href="#grass" x="254" y="371"/>
+  <use href="#grass" x="390" y="322"/><use href="#grass" x="479" y="403"/>
+  <use href="#grass" x="667" y="421"/><use href="#grass" x="891" y="384"/>
+  <use href="#grass" x="1050" y="407"/><use href="#grass" x="1100" y="339"/>
+  <use href="#grass" x="1230" y="353"/><use href="#grass" x="1405" y="385"/>
+  <use href="#grass" x="1455" y="310"/><use href="#grass" x="106" y="426"/>
+  <g color="#fffef0">
+    <use href="#flower" transform="translate(39 393) rotate(-10) scale(.82)"/>
+    <use href="#flower" transform="translate(166 334) rotate(8) scale(.66)"/>
+    <use href="#flower" transform="translate(320 406) rotate(-15) scale(.59)"/>
+    <use href="#flower" transform="translate(1293 392) rotate(13) scale(.88)"/>
+    <use href="#flower" transform="translate(1328 374) rotate(-5) scale(.64)"/>
+    <use href="#flower" transform="translate(1489 392) rotate(-22) scale(.83)"/>
+    <use href="#flower" transform="translate(1000 425) rotate(20) scale(.44)"/>
+  </g>
+  <g color="#ffcf77">
+    <use href="#flower" transform="translate(80 373) rotate(11) scale(.58)"/>
+    <use href="#flower" transform="translate(362 395) rotate(8) scale(.7)"/>
+    <use href="#flower" transform="translate(1186 403) rotate(-12) scale(.6)"/>
+    <use href="#flower" transform="translate(1399 320) rotate(-10) scale(.65)"/>
+  </g>
+</svg>

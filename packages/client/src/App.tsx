@@ -9,17 +9,21 @@ export default function App() {
   const recovering = useSocketEvents();
 
   return (
-    <>
+    <div className={playerId ? 'scene in-game' : 'scene'}>
+      <div className="landscape" aria-hidden="true">
+        <div className="clouds" />
+        <div className="meadow" />
+      </div>
       <Notifications />
       {!playerId ? (
         <HomePage />
       ) : recovering ? (
-        <main className="min-h-screen grid place-items-center p-4 text-white" role="status">
+        <main className="min-h-screen grid place-items-center p-4" role="status">
           대결에 다시 연결하는 중...
         </main>
       ) : (
         <GamePage />
       )}
-    </>
+    </div>
   );
 }

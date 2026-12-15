@@ -51,12 +51,12 @@ export function useSocketEvents() {
     socket.on('game:submit_result', (payload) => {
       if (payload.success) {
         addNotification(
-          `✅ ${payload.playerName}: ${payload.formula} = ${payload.matchedNumber} 성공!`,
+          `${payload.playerName}: ${payload.formula} = ${payload.matchedNumber} 성공!`,
           'success'
         );
       } else {
         addNotification(
-          `❌ ${payload.playerName}: ${payload.formula} = ${payload.result ?? '무효'} 실패`,
+          `${payload.playerName}: ${payload.formula} = ${payload.result ?? '무효'} 실패`,
           'error'
         );
       }
@@ -67,7 +67,7 @@ export function useSocketEvents() {
     });
 
     socket.on('game:over', ({ winnerName }) => {
-      addNotification(`🏆 ${winnerName} 승리!`, 'success');
+      addNotification(`${winnerName} 승리!`, 'success');
     });
 
     socket.on('error', ({ message }) => {

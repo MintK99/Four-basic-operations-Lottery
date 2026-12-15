@@ -1,13 +1,16 @@
+import { ArrowRight, BellRing, Leaf, RefreshCw, Sprout, Timer, Trees, UserRound } from 'lucide-react';
+import { ThemeButton } from '../components/ThemeButton';
+import { GAME_CONFIG } from '@lottery/shared';
 import { useState } from 'react';
 import type { GameDifficulty } from '@lottery/shared';
 import { useGameStore } from '../store/gameStore';
 import socket from '../socket';
 import { Rules } from '../components/Rules';
 
-const DIFFICULTY_OPTIONS: { value: GameDifficulty; label: string; description: string }[] = [
-  { value: 'easy', label: '쉬움', description: 'AI 루키는 18~28초 뒤에 도전하고 종종 계산을 틀립니다.' },
-  { value: 'normal', label: '보통', description: 'AI 챌린저는 12~20초 뒤에 도전하고 가끔 실수합니다.' },
-  { value: 'hard', label: '어려움', description: 'AI 마스터는 7~13초 뒤에 도전하고 실수가 드뭅니다.' },
+const DIFFICULTY_OPTIONS: { value: GameDifficulty; label: string; description: string; Icon: typeof Sprout }[] = [
+  { value: 'easy', Icon: Sprout, label: '쉬움', description: 'AI 루키는 18~28초 뒤에 도전하고 종종 계산을 틀립니다.' },
+  { value: 'normal', Icon: Leaf, label: '보통', description: 'AI 챌린저는 12~20초 뒤에 도전하고 가끔 실수합니다.' },
+  { value: 'hard', Icon: Trees, label: '어려움', description: 'AI 마스터는 7~13초 뒤에 도전하고 실수가 드뭅니다.' },
 ];
 
 export function HomePage() {
@@ -65,72 +68,61 @@ export function HomePage() {
   const selectedDifficulty = DIFFICULTY_OPTIONS.find((option) => option.value === difficulty)!;
 
   return (
-    <div className="min-h-screen bg-lottery-dark flex items-center justify-center p-4">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <div className="text-5xl mb-3">✴</div>
-          <h1 className="text-3xl font-black text-lottery-gold tracking-wide">
-            사칙연산 로또
-          </h1>
-          <p className="text-gray-400 text-sm mt-2">
-            AI보다 먼저 6개의 당첨번호를 완성하세요.
-          </p>
+    <main className="welcome">
+      <div className="home-tools">
+        <Rules />
+        <ThemeButton />
+      </div>
+      <div className="setup">
+        <div className="intro">
+          <img className="dice-art" src="/dice.svg" alt="" width="248" height="134" />
+          <h1>사칙연산 <span>로또</span></h1>
+          <p>AI보다 먼저 당첨번호 6개를 완성하세요!</p>
         </div>
-
-        <div className="bg-lottery-card rounded-2xl p-6 border border-lottery-panel shadow-xl">
-          <div className="mb-5">
-            <label className="block text-xs text-gray-400 mb-1 font-medium">플레이어 이름</label>
+        <form onSubmit={(event) => { event.preventDefault(); if (!loading) handleStart(); }}>
+          <label htmlFor="player-name" className="field-label">플레이어 이름</label>
+          <div className="name-field">
+            <UserRound size={19} aria-hidden />
             <input
+              id="player-name"
               type="text"
               value={playerName}
-              onChange={(event) => setPlayerName(event.target.value)}
+              onChange={(event) => { setPlayerName(event.target.value); setError(''); }}
               maxLength={12}
               placeholder="이름 입력"
-              className="w-full bg-lottery-dark border border-lottery-panel rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-lottery-gold transition-colors"
+              autoComplete="nickname"
+              required
+              disabled={loading}
             />
           </div>
-
-          <div className="mb-5">
-            <label className="block text-xs text-gray-400 mb-1 font-medium">AI 난이도</label>
-            <div className="grid grid-cols-3 gap-1 bg-lottery-dark rounded-lg p-1">
-              {DIFFICULTY_OPTIONS.map((option) => (
+          <fieldset className="level-field" disabled={loading}>
+            <legend className="field-label">AI 난이도</legend>
+            <div className="level-picker">
+              {DIFFICULTY_OPTIONS.map(({ value, label, Icon }) => (
                 <button
-                  key={option.value}
+                  key={value}
                   type="button"
-                  onClick={() => setDifficulty(option.value)}
-                  className={`py-2 rounded-md text-xs font-bold transition-all ${
-                    difficulty === option.value
-                      ? 'bg-lottery-gold text-lottery-dark'
-                      : 'text-gray-500 hover:text-gray-300'
-                  }`}
+                  aria-pressed={difficulty === value}
+                  onClick={() => setDifficulty(value)}
                 >
-                  {option.label}
+                  <Icon size={19} aria-hidden />{label}
                 </button>
               ))}
             </div>
-            <p className="text-xs text-gray-500 mt-2 min-h-8">
-              {selectedDifficulty.description}
-            </p>
-          </div>
-
-          {error && <p className="text-red-400 text-xs mb-3 text-center">{error}</p>}
-
-          <button
-            onClick={handleStart}
-            disabled={loading}
-            className="w-full py-3 bg-lottery-gold text-lottery-dark font-black rounded-xl hover:brightness-110 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+            <p className="level-description" aria-live="polite">{selectedDifficulty.description}</p>
+          </fieldset>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button type="submit" disabled={loading} className="primary start">
             {loading ? '대결 준비 중...' : 'AI와 대결 시작'}
+            <ArrowRight size={21} aria-hidden />
           </button>
-        </div>
-
-        <div className="mt-5 text-xs text-gray-300 text-center space-y-1">
-          <p>숫자카드 8장 중 4장과 연산자 3개로 수식을 만드세요.</p>
-          <p>한 라운드는 60초, 카드 교체는 라운드당 3회입니다.</p>
-          <p>버저를 먼저 누르면 30초 동안 답을 제출할 수 있습니다.</p>
-          <Rules />
-        </div>
+        </form>
+        <ul className="round-facts">
+          <li><Timer /> 라운드 {GAME_CONFIG.ROUND_TIMEOUT_MS / 1000}초</li>
+          <li><BellRing /> 입력 {GAME_CONFIG.BUZZ_TIMEOUT_MS / 1000}초</li>
+          <li><RefreshCw /> 교체 {GAME_CONFIG.ITEM_USES_PER_ROUND}회</li>
+        </ul>
       </div>
-    </div>
+    </main>
   );
 }
